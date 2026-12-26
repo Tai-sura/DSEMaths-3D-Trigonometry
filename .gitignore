@@ -1,0 +1,8 @@
+node_modules/
+.env
+.env.*
+*.tmp
+qa_out/
+.agents/
+.DS_Store
+__pycache__/

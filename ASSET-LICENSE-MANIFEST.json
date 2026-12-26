@@ -1,0 +1,77 @@
+{
+  "project": "Uni+ 3D 三角宇宙 — HKDSE 立體三角學與摺紙展開互動故事實驗室 (DSEMaths-3D-Trigonometry V1.0)",
+  "updatedAt": "2026-12-26",
+  "assets": [
+    {
+      "assetId": "threejs-r169-core",
+      "path": "vendor/three/three.module.js",
+      "kind": "library",
+      "source": "Three.js r169 (https://threejs.org/)",
+      "license": "MIT License",
+      "modified": false,
+      "attributionRequired": true,
+      "attributionText": "Three.js (MIT License) — Copyright (c) 2010-2024 three.js authors",
+      "shareAlikeReviewRequired": false,
+      "commercialUseReview": "approved"
+    },
+    {
+      "assetId": "threejs-r169-orbitcontrols",
+      "path": "vendor/three/addons/controls/OrbitControls.js",
+      "kind": "library",
+      "source": "Three.js r169 Addons (OrbitControls)",
+      "license": "MIT License",
+      "modified": false,
+      "attributionRequired": true,
+      "attributionText": "Three.js OrbitControls (MIT License)",
+      "shareAlikeReviewRequired": false,
+      "commercialUseReview": "approved"
+    },
+    {
+      "assetId": "caveat-handwriting-woff2",
+      "path": "assets/fonts/caveat.woff2",
+      "kind": "font",
+      "source": "Caveat Variable Font (Google Fonts / Pablo Impallari), self-hosted WOFF2",
+      "license": "SIL Open Font License 1.1 (OFL-1.1)",
+      "modified": false,
+      "attributionRequired": false,
+      "shareAlikeReviewRequired": false,
+      "commercialUseReview": "approved"
+    },
+    {
+      "assetId": "uniplus-darwin-mascot-sprites",
+      "path": "assets/mascot/*.webp",
+      "kind": "image",
+      "source": "Uni+ Education 薈進教育 (Original Uni+ Darwin Bird Mascot Series)",
+      "license": "Proprietary — Uni+ Education",
+      "modified": false,
+      "attributionRequired": true,
+      "attributionText": "Uni+ Education 薈進教育",
+      "shareAlikeReviewRequired": false,
+      "commercialUseReview": "approved"
+    },
+    {
+      "assetId": "uniplus-edu-logo",
+      "path": "assets/logo/Uniplus_Edu_Logo_transparent.png",
+      "kind": "image",
+      "source": "Uni+ Education 薈進教育 Brand Logo (PNG & SVG)",
+      "license": "Proprietary — Uni+ Education",
+      "modified": false,
+      "attributionRequired": true,
+      "attributionText": "Uni+ Education 薈進教育",
+      "shareAlikeReviewRequired": false,
+      "commercialUseReview": "approved"
+    },
+    {
+      "assetId": "uniplus-3d-trig-app",
+      "path": "src/*.js",
+      "kind": "code",
+      "source": "Uni+ Education 薈進教育 (Original 3D Trigonometry Story Lab, SSOT Solver, 2D Cutaway, Quiz & Notes)",
+      "license": "Proprietary — Uni+ Education",
+      "modified": false,
+      "attributionRequired": true,
+      "attributionText": "Uni+ Education 薈進教育",
+      "shareAlikeReviewRequired": false,
+      "commercialUseReview": "approved"
+    }
+  ]
+}
