@@ -1,8 +1,7 @@
 /**
  * Uni+ 3D 三角宇宙 — 6-Station Continuous One-Take Story Tour Timeline
- * Runs strictly on monotonic performance.now() time (never clamped dt).
- * Exports structured bilingual narration script manifest for Stage 4 TTS sign-off.
- * No paid TTS MP3 files are synthesized in this prototype phase.
+ * Supports exact per-cue Audio-Master timing hydration from audio/manifest.json
+ * while retaining smooth monotonic silent-mode fallback durations.
  */
 
 export const TOUR_BEATS = Object.freeze([
@@ -206,32 +205,140 @@ export const TOUR_BEATS = Object.freeze([
   },
 ]);
 
+function buildFallbackTimeline() {
+  let cursorMs = 0;
+  const stationStartMs = [0, 0, 0, 0, 0, 0];
+  const seenStation = new Set();
+  const entries = TOUR_BEATS.map((beat, index) => {
+    if (!seenStation.has(beat.station)) {
+      stationStartMs[beat.station] = cursorMs;
+      seenStation.add(beat.station);
+    }
+    const startMs = cursorMs;
+    const endMs = cursorMs + beat.dur * 1000;
+    cursorMs = endMs;
+    return { index, beat, startMs, endMs, localStartSec: (startMs - stationStartMs[beat.station]) / 1000, localEndSec: (endMs - stationStartMs[beat.station]) / 1000 };
+  });
+  return { entries, stationStartMs, stationDurMs: stationStartMs.map((s, i) => (i < 5 ? stationStartMs[i + 1] : cursorMs) - s), totalMs: cursorMs };
+}
+
+const timelines = {
+  'zh-HK': buildFallbackTimeline(),
+  en: buildFallbackTimeline(),
+};
+
 export const TOTAL_TOUR_SEC = TOUR_BEATS.reduce((acc, b) => acc + b.dur, 0);
 export const TOTAL_TOUR_MS = TOTAL_TOUR_SEC * 1000;
 
-export function getBeatAtMs(elapsedMs) {
-  const clampedMs = Math.max(0, Math.min(TOTAL_TOUR_MS, elapsedMs));
-  let cursor = 0;
-  for (let i = 0; i < TOUR_BEATS.length; i++) {
-    const b = TOUR_BEATS[i];
-    const startMs = cursor * 1000;
-    const endMs = (cursor + b.dur) * 1000;
-    if (clampedMs <= endMs || i === TOUR_BEATS.length - 1) {
-      const localU = Math.max(0, Math.min(1, (clampedMs - startMs) / (b.dur * 1000)));
-      // Smoothstep easing for cinematic motion
-      const ease = localU * localU * (3 - 2 * localU);
-      return { index: i, beat: b, startMs, endMs, localU, ease };
+/**
+ * Hydrate exact per-station and per-cue timings from audio/manifest.json.
+ * Every station starts cleanly at sum of previous MP3 durations so Audio-Master stays zero-drift.
+ */
+export function applyAudioManifestTimings(manifestData) {
+  if (!manifestData || !Array.isArray(manifestData.tracks)) return false;
+  for (const lang of ['zh-HK', 'en']) {
+    const group = lang === 'en' ? 'tour_en' : 'tour_zh';
+    const byScene = new Map();
+    for (const tr of manifestData.tracks) {
+      if (tr && tr.track === group && Number.isInteger(tr.sceneIdx)) byScene.set(tr.sceneIdx, tr);
     }
-    cursor += b.dur;
+    if (byScene.size < 6) continue;
+
+    const stationStartMs = [];
+    const stationDurMs = [];
+    const entries = [];
+    let cursorMs = 0;
+
+    for (let s = 0; s < 6; s++) {
+      const tr = byScene.get(s);
+      const sBeats = TOUR_BEATS.map((b, index) => ({ beat: b, index })).filter((x) => x.beat.station === s);
+      const cues = Array.isArray(tr.cuesTiming) ? tr.cuesTiming : [];
+      const durMs = Math.max(1000, Number(tr.durationSec || 0) * 1000);
+      stationStartMs[s] = cursorMs;
+      stationDurMs[s] = durMs;
+
+      if (cues.length === sBeats.length) {
+        sBeats.forEach(({ beat, index }, ci) => {
+          const t0 = Number(cues[ci].tStart || 0);
+          const t1 = Number(cues[ci].tEnd || durMs / 1000);
+          entries.push({
+            index,
+            beat,
+            startMs: cursorMs + t0 * 1000,
+            endMs: cursorMs + t1 * 1000,
+            localStartSec: t0,
+            localEndSec: t1,
+          });
+        });
+      } else {
+        // Proportional fallback if cue count differs
+        const sumDef = sBeats.reduce((a, x) => a + x.beat.dur, 0) || 1;
+        let loc = 0;
+        sBeats.forEach(({ beat, index }) => {
+          const d = (beat.dur / sumDef) * (durMs / 1000);
+          entries.push({
+            index,
+            beat,
+            startMs: cursorMs + loc * 1000,
+            endMs: cursorMs + (loc + d) * 1000,
+            localStartSec: loc,
+            localEndSec: loc + d,
+          });
+          loc += d;
+        });
+      }
+      cursorMs += durMs;
+    }
+
+    timelines[lang] = { entries, stationStartMs, stationDurMs, totalMs: cursorMs };
   }
-  return { index: 0, beat: TOUR_BEATS[0], startMs: 0, endMs: TOUR_BEATS[0].dur * 1000, localU: 0, ease: 0 };
+  return true;
 }
 
-export function getBeatStartMs(index) {
-  const idx = Math.max(0, Math.min(TOUR_BEATS.length - 1, index));
-  let cursor = 0;
-  for (let i = 0; i < idx; i++) cursor += TOUR_BEATS[i].dur;
-  return cursor * 1000;
+export function getTourTimeline(lang = 'zh-HK') {
+  return timelines[lang === 'en' ? 'en' : 'zh-HK'];
+}
+
+export function getTotalTourMs(lang = 'zh-HK') {
+  return getTourTimeline(lang).totalMs;
+}
+
+export function getStationStartMs(stationIdx, lang = 'zh-HK') {
+  const tl = getTourTimeline(lang);
+  return tl.stationStartMs[Math.max(0, Math.min(5, stationIdx))] || 0;
+}
+
+export function getStationFromMs(elapsedMs, lang = 'zh-HK') {
+  const tl = getTourTimeline(lang);
+  const clamped = Math.max(0, Math.min(tl.totalMs, elapsedMs));
+  for (let s = 5; s >= 0; s--) {
+    if (clamped >= tl.stationStartMs[s]) {
+      return { stationIdx: s, localSec: Math.max(0, (clamped - tl.stationStartMs[s]) / 1000) };
+    }
+  }
+  return { stationIdx: 0, localSec: 0 };
+}
+
+export function getBeatAtMs(elapsedMs, lang = 'zh-HK') {
+  const tl = getTourTimeline(lang);
+  const clampedMs = Math.max(0, Math.min(tl.totalMs, elapsedMs));
+  for (let i = 0; i < tl.entries.length; i++) {
+    const e = tl.entries[i];
+    if (clampedMs <= e.endMs || i === tl.entries.length - 1) {
+      const span = Math.max(100, e.endMs - e.startMs);
+      const localU = Math.max(0, Math.min(1, (clampedMs - e.startMs) / span));
+      const ease = localU * localU * (3 - 2 * localU);
+      return { index: e.index, beat: e.beat, startMs: e.startMs, endMs: e.endMs, localU, ease };
+    }
+  }
+  const first = tl.entries[0];
+  return { index: 0, beat: first.beat, startMs: 0, endMs: first.endMs, localU: 0, ease: 0 };
+}
+
+export function getBeatStartMs(index, lang = 'zh-HK') {
+  const tl = getTourTimeline(lang);
+  const idx = Math.max(0, Math.min(tl.entries.length - 1, index));
+  return tl.entries[idx].startMs;
 }
 
 export function getTourScriptManifest() {

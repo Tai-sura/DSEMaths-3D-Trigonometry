@@ -1,5 +1,5 @@
 {
-  "project": "Uni+ 3D 三角宇宙 — HKDSE 立體三角學與摺紙展開互動故事實驗室 (DSEMaths-3D-Trigonometry V1.0)",
+  "project": "Uni+ 3D 三角宇宙 — HKDSE 立體三角學與摺紙展開互動故事實驗室 (DSEMaths-3D-Trigonometry V1.1)",
   "updatedAt": "2026-12-26",
   "assets": [
     {
@@ -62,10 +62,34 @@
       "commercialUseReview": "approved"
     },
     {
+      "assetId": "uniplus-bilingual-tour-audio",
+      "path": "audio/tour_zh/*.mp3, audio/tour_en/*.mp3, audio/manifest.json",
+      "kind": "audio",
+      "source": "MiniMax speech-2.8-hd commercial TTS synthesis (Cantonese_ProfessionalHost（F) & English_WiseScholar), mastered to -20.5 LUFS 48 kHz 128 kbps mono MP3",
+      "license": "Proprietary — Uni+ Education (Commercial API License)",
+      "modified": true,
+      "attributionRequired": false,
+      "attributionText": "Uni+ Education 薈進教育",
+      "shareAlikeReviewRequired": false,
+      "commercialUseReview": "approved"
+    },
+    {
+      "assetId": "uniplus-voice-review-studio",
+      "path": "voice-review.html",
+      "kind": "code",
+      "source": "Uni+ Education 薈進教育 (Stop Point 3b bilingual voice review studio)",
+      "license": "Proprietary — Uni+ Education",
+      "modified": false,
+      "attributionRequired": true,
+      "attributionText": "Uni+ Education 薈進教育",
+      "shareAlikeReviewRequired": false,
+      "commercialUseReview": "approved"
+    },
+    {
       "assetId": "uniplus-3d-trig-app",
       "path": "src/*.js",
       "kind": "code",
-      "source": "Uni+ Education 薈進教育 (Original 3D Trigonometry Story Lab, SSOT Solver, 2D Cutaway, Quiz & Notes)",
+      "source": "Uni+ Education 薈進教育 (Original 3D Trigonometry Story Lab, SSOT Solver, 2D Cutaway, Audio-Master Engine, Quiz & Notes)",
       "license": "Proprietary — Uni+ Education",
       "modified": false,
       "attributionRequired": true,

@@ -190,7 +190,9 @@ body {
   opacity: 0;
   transition: opacity 0.14s;
   z-index: 40;
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.65);
 }
+#btn-tour[data-tip]::after { left: 0; right: auto; transform: none; }
 .tbtn.tip-right[data-tip]::after,
 #btn-lang[data-tip]::after,
 #btn-labels[data-tip]::after { left: auto; right: 0; transform: none; }
@@ -426,8 +428,13 @@ body {
   padding: 10px;
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 8px;
   min-width: 0;
+  max-height: clamp(360px, 55dvh, 570px);
+  overflow: hidden;
+}
+@media (max-width: 959px) {
+  .inspector { max-height: none; overflow: visible; }
 }
 .ins-head {
   display: flex;
@@ -774,6 +781,7 @@ body.theatre .theatre-exit-btn { display: inline-flex; align-items: center; }
 @media (min-width: 960px) and (max-height: 780px) {
   #app { padding: 6px 10px 8px; gap: 6px; }
   .stage { height: clamp(300px, 47dvh, 395px); min-height: 300px; }
+  .inspector { max-height: clamp(300px, 47dvh, 395px); }
   .cutaway-box { height: 162px; }
   .step-row { padding: 5px 8px; }
   .step-expr { font-size: 15px; }
@@ -782,6 +790,27 @@ body.theatre .theatre-exit-btn { display: inline-flex; align-items: center; }
   .pill { min-height: 28px; padding: 3px 10px; font-size: 11.5px; }
   .sliders-bar { gap: 4px 14px; }
 }
+.pbtn.voice-on {
+  border-color: var(--green);
+  background: var(--green-bg);
+  color: var(--green);
+}
+.audio-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11.5px;
+  font-weight: 600;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--gold-line);
+  background: rgba(49, 36, 18, 0.92);
+  color: var(--gold);
+  cursor: pointer;
+  white-space: nowrap;
+}
+.audio-status[hidden] { display: none; }
+.audio-status.err { border-color: rgba(255, 112, 112, 0.65); color: var(--red); background: var(--red-bg); }
 
 /* Responsive Tablet & Mobile (< 960px) — Zero Floating Overlay on 3D Canvas */
 @media (max-width: 959px) {
@@ -973,6 +1002,10 @@ body.theatre .theatre-exit-btn { display: inline-flex; align-items: center; }
           <svg class="ui-ico" viewBox="0 0 24 24" aria-hidden="true"><polygon points="5 3 19 12 5 21 5 3"/></svg>
           <span class="lbl" id="btn-play-lbl">導覽</span>
         </button>
+        <button class="pbtn voice-on" id="btn-voice" type="button" aria-pressed="true" aria-label="開啟／關閉雙語語音導覽">
+          <svg class="ui-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M11 5L6 9H2v6h4l5 4V5z"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>
+          <span class="lbl" id="btn-voice-lbl">配音</span>
+        </button>
         <button class="pbtn" id="btn-speed" type="button" aria-label="速度">1×</button>
         <button class="pbtn" id="btn-replay" type="button" aria-label="重播">
           <svg class="ui-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>
@@ -987,6 +1020,7 @@ body.theatre .theatre-exit-btn { display: inline-flex; align-items: center; }
       <div class="scrub-wrap">
         <input id="tour-scrub" type="range" min="0" max="100" step="0.1" value="0" aria-label="故事導覽時間軸">
         <span class="scrub-time" id="scrub-time">0:00 / 1:39</span>
+        <button class="audio-status" id="audio-status" type="button" hidden></button>
       </div>
     </div>
   </section>

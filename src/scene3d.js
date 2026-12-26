@@ -459,6 +459,7 @@ export class TrigScene3D {
     if (!this.modelGroup) return;
     disposeGroup(this.modelGroup);
     this.currentLabels = [];
+    this.pulseRings = [];
 
     const { station = 1, showSunRays = true, showTrap = true } = opts;
     const { A, A_flat, B, C, D, N, H, R, P, PStar, edgeStart, edgeEnd } = solved.points;
@@ -498,8 +499,16 @@ export class TrigScene3D {
     this.modelGroup.add(makeRod(A, B, 0.06, 0xffd58a, 1, 0xe0a34a, 0.35));
     this.modelGroup.add(makeRod(A, C, 0.06, 0xffd58a, 1, 0xe0a34a, 0.35));
 
-    // 3. Crease Hinge Rod BC (luminous gold)
+    // 3. Crease Hinge Rod BC (luminous gold) + subtle collar rings at B and C
     this.modelGroup.add(makeRod(B, C, 0.09, 0xffe4a1, 1, 0xffb84d, 0.65));
+    for (const endPt of [B, C]) {
+      const collar = new THREE.Mesh(
+        new THREE.TorusGeometry(0.24, 0.028, 10, 28),
+        new THREE.MeshBasicMaterial({ color: 0xffe4a1, transparent: true, opacity: 0.65 })
+      );
+      collar.position.set(endPt.x, endPt.y, endPt.z);
+      this.modelGroup.add(collar);
+    }
 
     // 4. Flat ghost reference silhouette on Station 1 (Fold Arc awareness)
     if (station === 1 || station === 0) {
@@ -612,12 +621,27 @@ export class TrigScene3D {
           }
           // Glowing shadow spot on ground
           const spot = new THREE.Mesh(
-            new THREE.RingGeometry(0.18, 0.48, 28),
-            new THREE.MeshBasicMaterial({ color: 0x76e8ff, side: THREE.DoubleSide, transparent: true, opacity: 0.55 })
+            new THREE.RingGeometry(0.18, 0.56, 32),
+            new THREE.MeshBasicMaterial({ color: 0x76e8ff, side: THREE.DoubleSide, transparent: true, opacity: 0.65 })
           );
           spot.rotation.x = -Math.PI / 2;
           spot.position.set(H.x, 0.025, H.z);
           this.modelGroup.add(spot);
+
+          // Subtle vertical sunlight beam cone descending from top to ground around A -> H
+          const coneH = Math.max(A.y + 3.2, 8.2);
+          const beamCone = new THREE.Mesh(
+            new THREE.CylinderGeometry(0.14, 0.68, coneH, 20, 1, true),
+            new THREE.MeshBasicMaterial({
+              color: 0xffeaa8,
+              side: THREE.DoubleSide,
+              transparent: true,
+              opacity: 0.085,
+              depthWrite: false,
+            })
+          );
+          beamCone.position.set(H.x, coneH * 0.5, H.z);
+          this.modelGroup.add(beamCone);
         }
       }
     }
@@ -692,6 +716,13 @@ export class TrigScene3D {
       this.modelGroup.add(makeRod(H, P, 0.06, 0xffd58a, 1, 0xe8a838, 0.45));
       this.modelGroup.add(makeRod(A, P, 0.065, 0xffe2a0, 1, 0xffb84d, 0.55));
       this.modelGroup.add(makeSphere(P, 0.24, 0xffd58a, 0.85));
+      const pHalo = new THREE.Mesh(
+        new THREE.RingGeometry(0.32, 0.46, 28),
+        new THREE.MeshBasicMaterial({ color: 0xffd58a, side: THREE.DoubleSide, transparent: true, opacity: 0.72 })
+      );
+      pHalo.rotation.x = -Math.PI / 2;
+      pHalo.position.set(P.x, 0.03, P.z);
+      this.modelGroup.add(pHalo);
 
       const arcP = makeAngleArc(P, A, H, Math.min(1.5, Math.max(0.65, dist(H, P) * 0.48)), 0xffd58a, 0.26);
       this.modelGroup.add(arcP.group);
@@ -703,8 +734,17 @@ export class TrigScene3D {
         priority: 2,
       });
 
-      // Optimal foot P* beacon + Three-Perpendiculars double brackets
+      // Optimal foot P* beacon + halo ring + Three-Perpendiculars double brackets
       this.modelGroup.add(makeSphere(PStar, 0.2, 0x4ae39e, 0.85));
+      const optHalo = new THREE.Mesh(
+        new THREE.RingGeometry(0.28, 0.52, 32),
+        new THREE.MeshBasicMaterial({ color: 0x4ae39e, side: THREE.DoubleSide, transparent: true, opacity: 0.68 })
+      );
+      optHalo.rotation.x = -Math.PI / 2;
+      optHalo.position.set(PStar.x, 0.025, PStar.z);
+      this.modelGroup.add(optHalo);
+      this.pulseRings = this.pulseRings || [];
+      this.pulseRings.push(optHalo);
       this.modelGroup.add(makeDashedLine(H, PStar, 0x4ae39e, 0.2, 0.14, 0.95));
       this.modelGroup.add(makeDashedLine(A, PStar, 0x4ae39e, 0.24, 0.16, 0.72));
       if (solved.meta.isThreePerpActive) {
@@ -745,6 +785,7 @@ export class TrigScene3D {
     if (!this.modelGroup) return;
     disposeGroup(this.modelGroup);
     this.currentLabels = [];
+    this.pulseRings = [];
 
     if (solved.subtype === 'pyramid') {
       const { O, V: apex, A, B, C, D, M } = solved.points;
@@ -1039,6 +1080,14 @@ export class TrigScene3D {
       this.camera.position.lerpVectors(this.camAnim.fromPos, this.camAnim.toPos, ease);
       this.controls.target.lerpVectors(this.camAnim.fromTgt, this.camAnim.toTgt, ease);
       if (u >= 1) this.camAnim = null;
+    }
+    if (!this.reducedMotion && this.pulseRings && this.pulseRings.length > 0) {
+      const s = 1 + 0.16 * Math.sin(nowMs * 0.0045);
+      const op = 0.52 + 0.24 * Math.sin(nowMs * 0.0045);
+      for (const ring of this.pulseRings) {
+        ring.scale.set(s, s, 1);
+        if (ring.material) ring.material.opacity = op;
+      }
     }
     this.controls.update();
     this._renderOnce();
