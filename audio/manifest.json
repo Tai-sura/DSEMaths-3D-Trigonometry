@@ -1,7 +1,7 @@
 {
   "version": "1.1",
   "model": "speech-2.8-hd",
-  "generatedAt": "2026-12-26T08:17:33.031297+00:00",
+  "generatedAt": "2026-12-26T09:27:39.325345+00:00",
   "targetLufs": -20.5,
   "sampleRate": 48000,
   "bitrateKbps": 128,
@@ -34,7 +34,7 @@
       "title": "第 1 站：一張 2D 平面紙卡",
       "academic": "平放紙卡 △ABC 與 △BCD，鎖定摺痕 BC = 8、高 AN = 6 及剛體斜邊 AB = 6.5。",
       "subtitle": "歡迎嚟到 Uni+ 3D 三角宇宙！一切由一張完全攤平嘅 2D 紙卡開始。 先鎖實剛體邊長：摺痕 BC = 8，垂足 N 使 AN ⊥ BC，AB = 6.5 永遠唔變！ 而家捉實頂點 A，沿住金色摺痕 BC 慢慢摺入立體空間！",
-      "textHash": "c8b57b3ac228bfc43c16a02445eca91495d18c261d0726b176be356cf3e3b58f",
+      "textHash": "4dcb214e742401fcadd9a484dc5dcd6e06eb89a5fa139eb625e1ca287481c288",
       "voiceId": "Cantonese_ProfessionalHost（F)",
       "speed": 1.02,
       "languageBoost": "Chinese,Yue",
@@ -43,24 +43,24 @@
       "bitrateKbps": 128,
       "channels": 1,
       "durationSec": 22.56,
-      "lufs": -20.49,
-      "peakDbfs": -3.25,
+      "lufs": -20.48,
+      "peakDbfs": -2.2,
       "sizeBytes": 360960,
-      "sha256": "b16bca836c64c97ee9af254a250476444422a2a068563c446f04fcb66901affe",
+      "sha256": "479491f973f6a964d9ef1b2053fe8a19ce3e8beb17b4d9673fbe442cafd04de5",
       "cuesTiming": [
         {
           "cueIdx": 0,
           "cueCode": "b0-1",
           "cueLabel": "平面紙卡開場",
           "subtitle": "歡迎嚟到 Uni+ 3D 三角宇宙！一切由一張完全攤平嘅 2D 紙卡開始。",
-          "ttsInput": "歡迎嚟到 Uni plus 三 D 三角宇宙。一切由一張攤平嘅二 D 紙卡開始。",
+          "ttsInput": "歡迎嚟到，UniPlus 三 D 三角宇宙。一切由一張攤平嘅二 D 紙卡開始。",
           "riskTerms": [
-            "Uni plus",
+            "UniPlus",
             "三 D",
             "二 D"
           ],
           "tStart": 0.0,
-          "tEnd": 5.877
+          "tEnd": 5.635
         },
         {
           "cueIdx": 1,
@@ -73,8 +73,8 @@
             "誰值 B C",
             "斜邊 A B"
           ],
-          "tStart": 5.877,
-          "tEnd": 17.268
+          "tStart": 5.635,
+          "tEnd": 16.723
         },
         {
           "cueIdx": 2,
@@ -86,7 +86,7 @@
             "頂點 A",
             "摺痕 B C"
           ],
-          "tStart": 17.268,
+          "tStart": 16.723,
           "tEnd": 22.56
         }
       ]
