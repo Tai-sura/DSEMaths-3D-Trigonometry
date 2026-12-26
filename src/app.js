@@ -32,10 +32,13 @@ import {
 } from './curriculumData.js';
 import { TrigScene3D } from './scene3d.js';
 import { Cutaway2D } from './cutaway2d.js';
+import { AUDIO_STATES, TourAudioEngine } from './tourAudioEngine.js';
 import {
-  TOTAL_TOUR_MS,
-  TOTAL_TOUR_SEC,
+  applyAudioManifestTimings,
   getBeatAtMs,
+  getStationFromMs,
+  getStationStartMs,
+  getTotalTourMs,
   getTourScriptManifest,
 } from './storyTour.js';
 
@@ -68,6 +71,85 @@ export function initApp() {
   let dirty3D = true;
   let dirtyUI = true;
   let rafId = null;
+
+  if (state.preferences.voiceEnabled === undefined) state.preferences.voiceEnabled = true;
+
+  const tourAudio = new TourAudioEngine();
+  let activeAudioStation = -1;
+  let audioAdvancePending = false;
+
+  function syncAudioStatusChip() {
+    const chip = $('audio-status');
+    if (!chip) return;
+    const L = state.preferences.lang;
+    chip.classList.remove('err');
+    if (!state.learning.tourActive || !state.preferences.voiceEnabled) {
+      chip.hidden = true;
+      return;
+    }
+    if (tourAudio.autoplayBlocked) {
+      chip.textContent = tUi(L, 'audioTapUnlock');
+      chip.hidden = false;
+    } else if (tourAudio.state === AUDIO_STATES.ERROR) {
+      chip.textContent = tUi(L, 'audioErrorFallback');
+      chip.classList.add('err');
+      chip.hidden = false;
+    } else if (tourAudio.waitFrozen) {
+      chip.textContent = tUi(L, 'audioLoading');
+      chip.hidden = false;
+    } else {
+      chip.hidden = true;
+    }
+  }
+
+  function updateVoiceBtn() {
+    const L = state.preferences.lang;
+    const btn = $('btn-voice');
+    if (!btn) return;
+    const on = Boolean(state.preferences.voiceEnabled);
+    btn.setAttribute('aria-pressed', String(on));
+    btn.setAttribute('aria-label', tUi(L, 'btnVoiceTip'));
+    btn.classList.toggle('voice-on', on);
+    const lbl = $('btn-voice-lbl');
+    if (lbl) lbl.textContent = tUi(L, on ? 'btnVoiceOn' : 'btnVoiceOff');
+  }
+
+  tourAudio.setCallbacks({
+    onStateChange: () => syncAudioStatusChip(),
+    onAutoplayBlocked: () => syncAudioStatusChip(),
+    onEnded: (finishedStation) => {
+      if (!state.learning.tourActive || state.learning.tourPaused || !state.preferences.voiceEnabled) return;
+      if (finishedStation < 5 && !audioAdvancePending) {
+        audioAdvancePending = true;
+        const nextSt = finishedStation + 1;
+        activeAudioStation = nextSt;
+        tourAudio.preloadStation(state.preferences.lang, nextSt + 1);
+        tourAudio
+          .playStation({ stationIdx: nextSt, lang: state.preferences.lang, startSec: 0, autoPlay: true })
+          .finally(() => {
+            audioAdvancePending = false;
+          });
+      } else if (finishedStation >= 5) {
+        // Non-looping completion state -> Replay button
+        const totalMs = getTotalTourMs(state.preferences.lang);
+        state.learning.tourElapsedMs = totalMs;
+        applyTourFrame(totalMs);
+        state.learning.tourPaused = true;
+        updatePlayBtn();
+        syncAudioStatusChip();
+      }
+    },
+  });
+
+  // Non-blocking manifest hydration so window.__ready never stalls
+  tourAudio.loadManifest('./audio/manifest.json').then((manifestData) => {
+    if (manifestData && applyAudioManifestTimings(manifestData)) {
+      const totalSec = getTotalTourMs(state.preferences.lang) / 1000;
+      $('scrub-time').textContent = `${formatClock(state.learning.tourElapsedMs / 1000)} / ${formatClock(totalSec)}`;
+      tourAudio.preloadStation(state.preferences.lang, 0);
+      tourAudio.preloadStation(state.preferences.lang, 1);
+    }
+  });
 
   const scene3d = new TrigScene3D($('screen3d'), $('labels-layer'), {
     onError: () => {
@@ -175,7 +257,9 @@ export function initApp() {
     $('btn-quiz-reset').textContent = tUi(L, 'quizResetBtn');
     $('hb-title').textContent = tUi(L, 'hbTitle');
     $('btn-hb-close').textContent = tUi(L, 'hbCloseBtn');
+    updateVoiceBtn();
     updatePlayBtn();
+    syncAudioStatusChip();
   }
 
   function updatePlayBtn() {
@@ -575,12 +659,33 @@ export function initApp() {
     renderAll(true);
   }
 
-  // --- Continuous Story Tour Engine ---
+  // --- Continuous Story Tour Engine (Audio-Master + Silent Fallback) ---
   function startTour() {
+    const L = state.preferences.lang;
+    const totalMs = getTotalTourMs(L);
     if (state.learning.tourActive) {
-      state.learning.tourPaused = !state.learning.tourPaused;
-      if (!state.learning.tourPaused) tourLastFrameMs = performance.now();
+      if (!state.learning.tourPaused) {
+        state.learning.tourPaused = true;
+        if (state.preferences.voiceEnabled) tourAudio.pause();
+      } else {
+        // Restart cleanly if already at end of tour
+        if (state.learning.tourElapsedMs >= totalMs - 100) {
+          state.learning.tourElapsedMs = 0;
+          lastBeatIndex = -1;
+          applyTourFrame(0);
+        }
+        state.learning.tourPaused = false;
+        tourLastFrameMs = performance.now();
+        if (state.preferences.voiceEnabled && tourAudio.manifestLoaded) {
+          const { stationIdx, localSec } = getStationFromMs(state.learning.tourElapsedMs, L);
+          activeAudioStation = stationIdx;
+          tourAudio.setPlaybackRate(state.preferences.speed);
+          tourAudio.preloadStation(L, stationIdx + 1);
+          tourAudio.playStation({ stationIdx, lang: L, startSec: localSec, autoPlay: true });
+        }
+      }
       updatePlayBtn();
+      syncAudioStatusChip();
       return;
     }
     stack.push(state, 'tour');
@@ -591,13 +696,22 @@ export function initApp() {
     tourLastFrameMs = performance.now();
     $('subtitle').classList.add('show');
     applyTourFrame(0);
+    if (state.preferences.voiceEnabled && tourAudio.manifestLoaded) {
+      activeAudioStation = 0;
+      tourAudio.setPlaybackRate(state.preferences.speed);
+      tourAudio.preloadStation(L, 1);
+      tourAudio.playStation({ stationIdx: 0, lang: L, startSec: 0, autoPlay: true });
+    }
     updatePlayBtn();
+    syncAudioStatusChip();
   }
 
   function exitTourIfRunning(restoreSnapshot = false) {
     if (!state.learning.tourActive) return;
     state.learning.tourActive = false;
     state.learning.tourPaused = false;
+    activeAudioStation = -1;
+    tourAudio.stop();
     lastBeatIndex = -1;
     $('subtitle').classList.remove('show');
     if (restoreSnapshot) {
@@ -614,13 +728,15 @@ export function initApp() {
       else setMascot('idle');
     }
     updatePlayBtn();
+    syncAudioStatusChip();
   }
 
   function applyTourFrame(elapsedMs) {
-    const info = getBeatAtMs(elapsedMs);
+    const L = state.preferences.lang;
+    const totalMs = getTotalTourMs(L);
+    const info = getBeatAtMs(elapsedMs, L);
     const { beat, index, ease } = info;
     const sc = state.scientific;
-    const L = state.preferences.lang;
 
     const stationChanged = sc.station !== beat.station || (beat.mode && sc.mode !== beat.mode);
     sc.station = beat.station;
@@ -678,9 +794,9 @@ export function initApp() {
       }
     }
 
-    const pct = (elapsedMs / TOTAL_TOUR_MS) * 100;
-    $('tour-scrub').value = String(pct.toFixed(1));
-    $('scrub-time').textContent = `${formatClock(elapsedMs / 1000)} / ${formatClock(TOTAL_TOUR_SEC)}`;
+    const pct = totalMs > 0 ? (elapsedMs / totalMs) * 100 : 0;
+    $('tour-scrub').value = String(clamp(pct, 0, 100).toFixed(1));
+    $('scrub-time').textContent = `${formatClock(elapsedMs / 1000)} / ${formatClock(totalMs / 1000)}`;
   }
 
   // --- Accessible Modals (WebKit-safe opener capture BEFORE open/render) ---
@@ -938,15 +1054,49 @@ export function initApp() {
   $('btn-tour').addEventListener('click', startTour);
   $('btn-play').addEventListener('click', startTour);
   $('btn-replay').addEventListener('click', () => {
+    const L = state.preferences.lang;
     if (state.learning.tourActive) {
       state.learning.tourElapsedMs = 0;
       state.learning.tourPaused = false;
       lastBeatIndex = -1;
       tourLastFrameMs = performance.now();
       applyTourFrame(0);
+      if (state.preferences.voiceEnabled && tourAudio.manifestLoaded) {
+        activeAudioStation = 0;
+        tourAudio.setPlaybackRate(state.preferences.speed);
+        tourAudio.playStation({ stationIdx: 0, lang: L, startSec: 0, autoPlay: true });
+      }
       updatePlayBtn();
+      syncAudioStatusChip();
     } else {
       startTour();
+    }
+  });
+  $('btn-voice').addEventListener('click', () => {
+    state.preferences.voiceEnabled = !state.preferences.voiceEnabled;
+    updateVoiceBtn();
+    if (state.learning.tourActive) {
+      if (!state.preferences.voiceEnabled) {
+        tourAudio.pause();
+        tourLastFrameMs = performance.now();
+      } else if (!state.learning.tourPaused && tourAudio.manifestLoaded) {
+        const L = state.preferences.lang;
+        const { stationIdx, localSec } = getStationFromMs(state.learning.tourElapsedMs, L);
+        activeAudioStation = stationIdx;
+        tourAudio.playStation({ stationIdx, lang: L, startSec: localSec, autoPlay: true });
+      }
+    }
+    syncAudioStatusChip();
+  });
+  $('audio-status').addEventListener('click', () => {
+    if (tourAudio.autoplayBlocked) {
+      tourAudio.resume().then((ok) => {
+        if (ok) {
+          state.learning.tourPaused = false;
+          updatePlayBtn();
+        }
+        syncAudioStatusChip();
+      });
     }
   });
   $('btn-prev-station').addEventListener('click', () => switchStation(state.scientific.station - 1, { fromUser: true }));
@@ -954,12 +1104,15 @@ export function initApp() {
   $('btn-speed').addEventListener('click', () => {
     const idx = ALLOWED_SPEEDS.indexOf(state.preferences.speed);
     state.preferences.speed = ALLOWED_SPEEDS[(idx + 1) % ALLOWED_SPEEDS.length];
+    tourAudio.setPlaybackRate(state.preferences.speed);
     $('btn-speed').textContent = `${state.preferences.speed}×`;
   });
 
   $('tour-scrub').addEventListener('input', () => {
+    const L = state.preferences.lang;
+    const totalMs = getTotalTourMs(L);
     const pct = Number($('tour-scrub').value);
-    const ms = (clamp(pct, 0, 100) / 100) * TOTAL_TOUR_MS;
+    const ms = (clamp(pct, 0, 100) / 100) * totalMs;
     if (!state.learning.tourActive) {
       stack.push(state, 'tour');
       state.learning.tourActive = true;
@@ -969,7 +1122,18 @@ export function initApp() {
     state.learning.tourElapsedMs = ms;
     lastBeatIndex = -1;
     applyTourFrame(ms);
+    if (state.preferences.voiceEnabled && tourAudio.manifestLoaded) {
+      const { stationIdx, localSec } = getStationFromMs(ms, L);
+      activeAudioStation = stationIdx;
+      tourAudio.playStation({
+        stationIdx,
+        lang: L,
+        startSec: localSec,
+        autoPlay: !state.learning.tourPaused,
+      });
+    }
     updatePlayBtn();
+    syncAudioStatusChip();
   });
 
   $('btn-xray').addEventListener('click', () => {
@@ -1007,13 +1171,41 @@ export function initApp() {
 
   $('btn-lang').addEventListener('click', () => {
     // Language toggle NEVER modifies scientific parameters!
-    state.preferences.lang = state.preferences.lang === 'zh-HK' ? 'en' : 'zh-HK';
+    const prevLang = state.preferences.lang;
+    const prevInfo = state.learning.tourActive ? getBeatAtMs(state.learning.tourElapsedMs, prevLang) : null;
+    const nextLang = prevLang === 'zh-HK' ? 'en' : 'zh-HK';
+    state.preferences.lang = nextLang;
     savePersistedProgress(state);
     updateStaticI18n();
     renderAll(true);
-    if (state.learning.tourActive) {
-      const info = getBeatAtMs(state.learning.tourElapsedMs);
-      $('subtitle').textContent = info.beat.sub[state.preferences.lang === 'en' ? 'en' : 'zh'];
+    if (state.learning.tourActive && prevInfo) {
+      // Preserve exact beat position across language timelines and swap MP3 cleanly
+      const beatIndex = prevInfo.index;
+      const newTlBeat = getBeatAtMs(0, nextLang);
+      const stIdx = prevInfo.beat.station;
+      const newStart = getStationStartMs(stIdx, nextLang);
+      // Use proportional offset within current station
+      const prevStart = getStationStartMs(stIdx, prevLang);
+      const prevEnd = stIdx < 5 ? getStationStartMs(stIdx + 1, prevLang) : getTotalTourMs(prevLang);
+      const newEnd = stIdx < 5 ? getStationStartMs(stIdx + 1, nextLang) : getTotalTourMs(nextLang);
+      const frac = prevEnd > prevStart ? clamp((state.learning.tourElapsedMs - prevStart) / (prevEnd - prevStart), 0, 1) : 0;
+      const mappedMs = newStart + frac * (newEnd - newStart);
+      state.learning.tourElapsedMs = mappedMs;
+      const info = getBeatAtMs(mappedMs, nextLang);
+      $('subtitle').textContent = (info?.beat || newTlBeat.beat).sub[nextLang === 'en' ? 'en' : 'zh'];
+      $('scrub-time').textContent = `${formatClock(mappedMs / 1000)} / ${formatClock(getTotalTourMs(nextLang) / 1000)}`;
+      void beatIndex;
+      if (state.preferences.voiceEnabled && tourAudio.manifestLoaded) {
+        activeAudioStation = stIdx;
+        tourAudio.playStation({
+          stationIdx: stIdx,
+          lang: nextLang,
+          startSec: (mappedMs - newStart) / 1000,
+          autoPlay: !state.learning.tourPaused,
+        });
+      }
+    } else {
+      $('scrub-time').textContent = `0:00 / ${formatClock(getTotalTourMs(nextLang) / 1000)}`;
     }
     if (activeModal === 'quiz-modal') renderQuizModal();
     if (activeModal === 'handbook-modal') renderHandbookModal();
@@ -1112,19 +1304,41 @@ export function initApp() {
     }
   });
 
-  // Main animation loop driven strictly by monotonic performance.now()
+  // Main animation loop: Audio-Master clock when voiced, monotonic performance.now() silent fallback
   function loop(nowMs) {
     if (state.learning.tourActive && !state.learning.tourPaused) {
-      const delta = Math.max(0, Math.min(250, nowMs - tourLastFrameMs));
-      tourLastFrameMs = nowMs;
-      state.learning.tourElapsedMs += delta * state.preferences.speed;
-      if (state.learning.tourElapsedMs >= TOTAL_TOUR_MS) {
-        state.learning.tourElapsedMs = TOTAL_TOUR_MS;
-        applyTourFrame(TOTAL_TOUR_MS);
-        state.learning.tourPaused = true;
-        updatePlayBtn();
+      const L = state.preferences.lang;
+      const totalMs = getTotalTourMs(L);
+      const useAudioClock =
+        state.preferences.voiceEnabled &&
+        tourAudio.manifestLoaded &&
+        tourAudio.state !== AUDIO_STATES.ERROR &&
+        activeAudioStation >= 0;
+
+      if (useAudioClock) {
+        tourLastFrameMs = nowMs;
+        if (tourAudio.autoplayBlocked) {
+          // Wait cleanly for user tap to unlock iOS audio
+        } else if (tourAudio.waitFrozen) {
+          // Red-Line Rule 7: freeze visual progress while audio is LOADING/BUFFERING
+        } else if (tourAudio.state === AUDIO_STATES.PLAYING) {
+          const stStart = getStationStartMs(activeAudioStation, L);
+          const audioMs = stStart + tourAudio.getCurrentTimeSec() * 1000;
+          state.learning.tourElapsedMs = clamp(audioMs, 0, totalMs);
+          applyTourFrame(state.learning.tourElapsedMs);
+        }
       } else {
-        applyTourFrame(state.learning.tourElapsedMs);
+        const delta = Math.max(0, Math.min(250, nowMs - tourLastFrameMs));
+        tourLastFrameMs = nowMs;
+        state.learning.tourElapsedMs += delta * state.preferences.speed;
+        if (state.learning.tourElapsedMs >= totalMs) {
+          state.learning.tourElapsedMs = totalMs;
+          applyTourFrame(totalMs);
+          state.learning.tourPaused = true;
+          updatePlayBtn();
+        } else {
+          applyTourFrame(state.learning.tourElapsedMs);
+        }
       }
     } else if (dirty3D) {
       renderAll(dirtyUI);
@@ -1135,7 +1349,7 @@ export function initApp() {
 
   // Initial render
   updateStaticI18n();
-  $('scrub-time').textContent = `0:00 / ${formatClock(TOTAL_TOUR_SEC)}`;
+  $('scrub-time').textContent = `0:00 / ${formatClock(getTotalTourMs(state.preferences.lang) / 1000)}`;
   scene3d.applyCameraPreset('iso', state.scientific.station, state.scientific.mode);
   renderAll(true);
 
@@ -1153,6 +1367,7 @@ export function initApp() {
       },
       preferences: { ...state.preferences },
     }),
+    getAudioState: () => tourAudio.getAudioState(),
     getSceneMetrics: () => ({
       ...scene3d.getMetrics(),
       cutawayScale: { ...cutaway.lastScale },
@@ -1183,6 +1398,7 @@ export function initApp() {
 
   return () => {
     if (rafId) window.cancelAnimationFrame(rafId);
+    tourAudio.dispose();
     scene3d.dispose();
   };
 }

@@ -32,8 +32,13 @@ class QuietHandler(http.server.SimpleHTTPRequestHandler):
         pass
 
 
+class ThreadingServer(socketserver.ThreadingTCPServer):
+    allow_reuse_address = True
+    daemon_threads = True
+
+
 def start_server():
-    httpd = socketserver.TCPServer(("127.0.0.1", 0), QuietHandler)
+    httpd = ThreadingServer(("127.0.0.1", 0), QuietHandler)
     port = httpd.server_address[1]
     t = threading.Thread(target=httpd.serve_forever, daemon=True)
     t.start()
@@ -56,17 +61,17 @@ def check_non_blank_canvas(page, selector):
                     const px = new Uint8Array(4);
                     gl.readPixels(Math.floor(c.width/2), Math.floor(c.height/2), 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
                     const total = c.width * c.height;
-                    // Sample 9x9 grid points across 3D scene
+                    // Sample 12x12 grid points across 3D scene
                     let nonBg = 0;
-                    for (let i = 1; i <= 9; i++) {
-                        for (let j = 1; j <= 9; j++) {
-                            const x = Math.floor(c.width * i / 10);
-                            const y = Math.floor(c.height * j / 10);
+                    for (let i = 1; i <= 12; i++) {
+                        for (let j = 1; j <= 12; j++) {
+                            const x = Math.floor(c.width * i / 13);
+                            const y = Math.floor(c.height * j / 13);
                             gl.readPixels(x, y, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
                             if (px[0] > 24 || px[1] > 20 || px[2] > 18) nonBg++;
                         }
                     }
-                    return { ok: nonBg >= 4, nonBg, w: c.width, h: c.height };
+                    return { ok: nonBg >= 10, nonBg, w: c.width, h: c.height };
                 }
                 const ctx = c.getContext('2d');
                 if (ctx) {
@@ -298,6 +303,52 @@ def main():
             rm_sum = rm_page.evaluate("() => window.__sim.getSolvedSummary()")
             assert_ok(rm_sum["region"] == "outside-neg", "Deep link ?s=2&phi=125 works with reduced-motion")
             rm_ctx.close()
+
+            # Audio-Master manifest + voice toggle + tour Escape IDLE + voice-review.html
+            page.set_viewport_size({"width": 1280, "height": 800})
+            page.goto(f"{base}/index.html", wait_until="domcontentloaded")
+            wait_ready(page)
+            page.wait_for_function("() => window.__sim.getAudioState().manifestLoaded === true", timeout=10000)
+            au_init = page.evaluate("() => window.__sim.getAudioState()")
+            assert_ok(au_init["trackCount"] == 12, f"Audio manifest loaded 12 tracks: {au_init}")
+
+            page.click("#btn-voice")
+            page.wait_for_timeout(120)
+            assert_ok(page.evaluate("() => window.__sim.getState().preferences.voiceEnabled") is False, "Voice toggled muted")
+            page.click("#btn-voice")
+            page.wait_for_timeout(120)
+            assert_ok(page.evaluate("() => window.__sim.getState().preferences.voiceEnabled") is True, "Voice toggled on")
+
+            page.click("#btn-tour")
+            page.wait_for_timeout(550)
+            page.click("#btn-lang")
+            page.wait_for_timeout(350)
+            page.locator("#tour-scrub").fill("55")
+            page.locator("#tour-scrub").dispatch_event("input")
+            page.wait_for_timeout(450)
+            au_mid = page.evaluate("() => window.__sim.getAudioState()")
+            assert_ok(au_mid["meta"]["lang"] == "en", f"Audio swapped to en mid-tour: {au_mid['meta']}")
+            page.keyboard.press("Escape")
+            page.wait_for_timeout(300)
+            au_end = page.evaluate("() => window.__sim.getAudioState()")
+            assert_ok(au_end["state"] == "IDLE", f"Audio stopped cleanly to IDLE on Escape: {au_end['state']}")
+            page.click("#btn-lang") # Return zh-HK
+
+            # Check standalone voice-review.html page
+            vr_page = browser.new_page(viewport={"width": 1280, "height": 900})
+            vr_console = []
+            vr_errors = []
+            vr_failed = []
+            vr_page.on("console", lambda m: vr_console.append(m.text) if m.type == "error" else None)
+            vr_page.on("pageerror", lambda e: vr_errors.append(str(e)))
+            vr_page.on("requestfailed", lambda r: vr_failed.append(r.url))
+            vr_page.goto(f"{base}/voice-review.html", wait_until="domcontentloaded")
+            vr_page.wait_for_timeout(700)
+            audio_count = vr_page.locator("audio").count()
+            assert_ok(audio_count == 12, f"voice-review.html has 12 <audio> controls: {audio_count}")
+            assert_ok(len(vr_console) == 0 and len(vr_errors) == 0 and len(vr_failed) == 0, f"voice-review.html zero errors: {vr_console} {vr_errors} {vr_failed}")
+            vr_page.screenshot(path=str(OUT_DIR / "voice_review.png"))
+            vr_page.close()
 
             assert_ok(len(console_errors) == 0, f"Console errors: {console_errors}")
             assert_ok(len(page_errors) == 0, f"Page errors: {page_errors}")

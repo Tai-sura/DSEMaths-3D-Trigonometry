@@ -251,7 +251,7 @@ export const QUIZ_MC = Object.freeze([
     station: 0,
     jump: { station: 0, foldPhi: 180 },
     prompt: {
-      zh: '一張紙卡中，N 在摺痕 BC 上使 AN ⊥ BC。若 AN = 6、NB = 2.5，沿 BC 摺起至 φ = 60° 後，線段 AB 的長度是多少？',
+      zh: '一張紙卡中，N 在摺痕 BC 上使 AN ⊥ BC。若 AN = 6、NB = 2.5，沿 BC 摺起至 φ = 60° 後，線段 AB 長度為何？',
       en: 'On a paper card, AN ⊥ BC with AN = 6 and NB = 2.5. After folding along BC to φ = 60°, what is the length of AB?',
     },
     options: [

@@ -61,7 +61,9 @@ const bannedPatterns = [
   { name: 'repo-leak', re: /github\.com|Tai-sura|UniplusMathsmap/i },
   { name: 'unsafe-json-url', re: /Object\.assign\([^)]*JSON\.parse/i },
 ];
-const runtimeFiles = ['index.html', ...srcFiles.map((f) => path.join('src', f))];
+const runtimeFiles = ['index.html', 'voice-review.html', ...srcFiles.map((f) => path.join('src', f))].filter((rel) =>
+  fs.existsSync(path.join(ROOT, rel))
+);
 for (const rel of runtimeFiles) {
   const full = path.join(ROOT, rel);
   const content = fs.readFileSync(full, 'utf8');
@@ -97,13 +99,41 @@ for (const b of TOUR_BEATS) {
   if (!b.sub.zh || !b.sub.en || b.dur <= 0 || b.dur > 30) fail(`Invalid tour beat ${b.id}`);
 }
 
+// 5b. Verify mastered bilingual audio manifest and all 12 MP3 files
+let audioTracksChecked = 0;
+const audioManifestPath = path.join(ROOT, 'audio', 'manifest.json');
+if (!fs.existsSync(audioManifestPath)) {
+  fail('Missing audio/manifest.json');
+} else {
+  const am = JSON.parse(fs.readFileSync(audioManifestPath, 'utf8'));
+  const tracks = Array.isArray(am.tracks) ? am.tracks : [];
+  if (tracks.length !== 12) fail(`Expected 12 tracks in audio/manifest.json, got ${tracks.length}`);
+  const beatCountByStation = [0, 0, 0, 0, 0, 0];
+  for (const b of TOUR_BEATS) beatCountByStation[b.station]++;
+  for (const tr of tracks) {
+    audioTracksChecked++;
+    const fp = path.join(ROOT, tr.outFile || '');
+    if (!fs.existsSync(fp) || fs.statSync(fp).size < 10000) fail(`Missing or tiny MP3: ${tr.outFile}`);
+    if (typeof tr.lufs !== 'number' || tr.lufs < -21.2 || tr.lufs > -19.8) {
+      fail(`${tr.id}: LUFS ${tr.lufs} outside [-21.2, -19.8]`);
+    }
+    if (typeof tr.peakDbfs !== 'number' || tr.peakDbfs > -1.0) {
+      fail(`${tr.id}: peakDbfs ${tr.peakDbfs} exceeds -1.0`);
+    }
+    const cueLen = Array.isArray(tr.cuesTiming) ? tr.cuesTiming.length : 0;
+    if (cueLen !== beatCountByStation[tr.sceneIdx]) {
+      fail(`${tr.id}: cuesTiming length ${cueLen} != station beats ${beatCountByStation[tr.sceneIdx]}`);
+    }
+  }
+}
+
 // 6. Verify ASSET-LICENSE-MANIFEST.json and required files exist
 const manifestPath = path.join(ROOT, 'ASSET-LICENSE-MANIFEST.json');
 if (!fs.existsSync(manifestPath)) {
   fail('Missing ASSET-LICENSE-MANIFEST.json');
 } else {
   const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
-  if (!Array.isArray(manifest.assets) || manifest.assets.length < 5) {
+  if (!Array.isArray(manifest.assets) || manifest.assets.length < 7) {
     fail('ASSET-LICENSE-MANIFEST.json incomplete');
   }
 }
@@ -116,6 +146,7 @@ for (const reqFile of [
   'assets/mascot/darwin_idle.webp',
   'assets/mascot/darwin_warn.webp',
   'assets/mascot/darwin_victory.webp',
+  'voice-review.html',
 ]) {
   if (!fs.existsSync(path.join(ROOT, reqFile))) fail(`Missing offline asset: ${reqFile}`);
 }
@@ -132,6 +163,7 @@ const summary = {
   quizMC: QUIZ_MC.length,
   quizLQ: QUIZ_LQ.length,
   tourBeats: TOUR_BEATS.length,
+  audioTracksChecked,
   failures: failures.length,
 };
 
